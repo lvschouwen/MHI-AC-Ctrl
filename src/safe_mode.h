@@ -17,3 +17,8 @@ void safe_mode_test_crash();                       // set/reset crash: one delib
 void crash_info_boot();                            // in setup() on a normal boot: reads and clears the record
 void crash_info_note_status(int status, int value);  // every AC status: keeps the last power, mode, setpoint and room byte for the crash record (fork #61)
 const char* crash_info_json();                     // the CrashInfo payload, {"exccause":-1} without a crash
+
+// Across a restart the firmware chooses (fork #71): low heap, set/reset, OTA.
+bool soft_restarted();                             // this boot follows ESP.restart(), so the AC kept its power
+void heat_target_save(uint32_t word);              // right before the restart: mhi_heat_shift_pack()
+uint32_t heat_target_take();                       // in setup(): that word once, 0 after any other kind of boot

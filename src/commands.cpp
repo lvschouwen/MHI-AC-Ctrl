@@ -146,8 +146,10 @@ void MQTT_subscribe_callback(const char* topic, byte* payload, unsigned int leng
     case MHI_CMD_RESET:
       publish_cmd_ok();
       delay(500);
-      if (cmd.value == MHI_CMD_RESET_RESTART)
+      if (cmd.value == MHI_CMD_RESET_RESTART) {
+        heat_target_save(mhi_heat_shift_pack(&heat_shift));  // fork #71
         ESP.restart();
+      }
 #ifdef RESET_CRASH_COMMAND
       // Test builds only (fork #25): an MQTT-reachable crash, and a retained one
       // would cycle the unit through safe mode. The safe-mode proof (fork #23

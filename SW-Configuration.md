@@ -157,7 +157,7 @@ Note: The topic and the payload text of the status data is adaptable by defines 
 #define TELEMETRY_PERIOD 300   // seconds between the periodic publishes, 1..86400; the group record goes out at the same rhythm, so the build refuses 0
 ```
 
-A long Wi-Fi outage can cost heap that does not come back ([#71](https://github.com/lvschouwen/MHI-AC-Ctrl/issues/71)). The unit restarts itself when the free heap stays below `HEAP_RESTART_BELOW` for 5 minutes, but only while the AC is off, no `Cleaning` runs and the rescue access point is down, and never in the first hour after a boot. `ResetReason` then reads `Software/System restart`, as after a flash; the low `FreeHeap` just before tells them apart. As after every boot with the AC off, the fan setting goes to Auto.
+A long Wi-Fi outage can cost heap that does not come back ([#71](https://github.com/lvschouwen/MHI-AC-Ctrl/issues/71)). The unit restarts itself when the free heap stays below `HEAP_RESTART_BELOW` for 5 minutes, but only while the AC is off, no `Cleaning` runs and the rescue access point is down, and never in the first hour after a boot. `ResetReason` then reads `Software/System restart`, as after a flash; the low `FreeHeap` just before tells them apart. The AC itself keeps its mode, setpoint, fan and vanes through a restart; a heat target below 18 °C, which only the unit knows, is carried over.
 ```cpp
 #define HEAP_RESTART_BELOW 8192   // bytes; 0 turns the restart off
 ```
@@ -355,7 +355,7 @@ room + (18 - T) + HEAT_SHIFT_OFFSET
 The AC then regulates the room to T. `Tsetpoint` shows T and `Troom` the room value that was sent, not the shifted value the AC reports back.
 - It needs a room sensor on `set/Troom`, repeated well inside `ROOM_TEMP_MQTT_SET_TIMEOUT`. The AC's own sensor cannot be the base: the AC reports back the room temperature it is sent, and in heat its intake reads several degrees high. Without a fresh value (`TroomExternal` `Off`) the AC heats to 18 on its own sensor and T is kept; the shift resumes with the next value.
 - The shift ends, and the `set/Troom` value is dropped at once, when the mode leaves heat, when `set/Tsetpoint` is 18 or more, or when the IR remote sets another temperature.
-- T is kept in RAM only: after a reboot the AC reports 18, and the controller (Home Assistant) sends T again.
+- T survives a restart by the low-heap guard, `set/reset` or an OTA flash. After a power cut or a crash the AC reports 18, and the controller (Home Assistant) sends T again.
 
 ## Enhance resolution of `Tsetpoint` ([support.h](src/support.h))
 The AC is only accepting a setpoint in x.0 degrees. If you send x.5 degrees, the AC will convert this to (x+1).0 degrees. So using .5 degrees as a setpoint will increase the setpoint on the AC not with .5 degrees but with 1 degree. This behaviour can be changed with:

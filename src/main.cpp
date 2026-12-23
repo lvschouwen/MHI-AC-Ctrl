@@ -177,7 +177,10 @@ class StatusHandler : public CallbackInterface_Status {
           // Below will take care of this.
           if (power_status == unknown) {  // First time after startup esp
             Serial.printf_P(PSTR("power_status: unknown; received status_power: %i\n"), value);
-            if (value == power_off) {  // Only when status is power off, set fan to Auto. 
+            // Only when status is power off, set fan to Auto. Not after a software
+            // restart (set/reset, OTA, low heap): the AC kept its power then, and
+            // this would throw away the fan setting (fork #71).
+            if (value == power_off && !soft_restarted()) {
               Serial.println(F("Set fan to Auto to fix fan status after powerdown (230V) AC"));
               mhi_ac_ctrl_core. set_fan(7);
             }
@@ -523,6 +526,7 @@ void setup() {
   discovery_setup();
   group_setup();
   mhi_heat_shift_init(&heat_shift);
+  mhi_heat_shift_unpack(&heat_shift, heat_target_take());  // fork #71
   const bool drive_miso = mhi_miso_may_be_driven(wiring_faults);
   if (!drive_miso)
     Serial.println(F("Signal on MISO: leaving it an input, so commands will not reach the AC"));
@@ -607,6 +611,7 @@ void loop() {
   if (mhi_heap_restart_due(&heap_guard, millis(), free_heap, HEAP_RESTART_BELOW,
                            power_status == off && cleaning.state != 1 && !rescue_up)) {
     Serial.printf_P(PSTR("Only %u bytes of heap left for 5 min and the AC is off: restarting\n"), (unsigned)free_heap);
+    heat_target_save(mhi_heat_shift_pack(&heat_shift));
     ESP.restart();
   }
 

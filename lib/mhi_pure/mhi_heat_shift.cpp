@@ -54,3 +54,20 @@ float mhi_heat_shift_setpoint(const MhiHeatShift* s, uint8_t db2) {
   if (mhi_heat_shift_active(s) && db2 == MHI_HEAT_SHIFT_DB2) return s->target;
   return db2 / 2.0f;
 }
+
+#define PACK_MAGIC 0x48530000u  // "HS", then the target in half degrees and its complement
+
+uint32_t mhi_heat_shift_pack(const MhiHeatShift* s) {
+  if (!mhi_heat_shift_active(s)) return 0;
+  const uint8_t half = (uint8_t)(s->target * 2.0f + 0.5f);
+  return PACK_MAGIC | ((uint32_t)half << 8) | (uint8_t)~half;
+}
+
+bool mhi_heat_shift_unpack(MhiHeatShift* s, uint32_t word) {
+  const uint8_t half = (uint8_t)(word >> 8);
+  if ((word & 0xffff0000u) != PACK_MAGIC || (uint8_t)word != (uint8_t)~half) return false;
+  if (half < 20 || half >= MHI_HEAT_SHIFT_DB2) return false;  // 10 up to 18, what set/Tsetpoint accepts
+  s->target = half / 2.0f;
+  s->confirmed = true;
+  return true;
+}

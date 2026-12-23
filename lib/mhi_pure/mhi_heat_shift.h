@@ -12,8 +12,10 @@
 // history, 25 Sep 2026). Without a fresh external value the unit heats to 18
 // on its own sensor: it fails warm.
 //
-// The target lives in RAM only: after a reboot the unit reports its DB2 of 18
-// and Home Assistant sends T again (Lucas, 25 Sep 2026: HA owns it).
+// The target lives in RAM. A restart the firmware chooses itself (low heap,
+// set/reset, OTA) carries it over in RTC memory (fork #71), because Home
+// Assistant forgets it once the AC is off. After a power cut or a crash the unit
+// reports its DB2 of 18 and Home Assistant sends T again (Lucas, 25 Sep 2026).
 //
 // Pure logic, no Arduino.
 
@@ -58,3 +60,12 @@ float mhi_heat_shift_troom(const MhiHeatShift* s, float room_celsius, float offs
 // The setpoint to publish for a DB2 of db2 (bit 7 ignored): T while shifting
 // with DB2 at 18, DB2 otherwise; °C.
 float mhi_heat_shift_setpoint(const MhiHeatShift* s, uint8_t db2);
+
+// The target as one word for RTC memory, 0 without a shift; with a check, since
+// that memory holds noise after a power cut.
+uint32_t mhi_heat_shift_pack(const MhiHeatShift* s);
+
+// After init, before the bus reports anything: takes the packed target over. It
+// counts as confirmed, so any DB2 but 18 (the remote, meanwhile) ends the shift,
+// as does a mode other than heat. Returns false, changing nothing, on a bad word.
+bool mhi_heat_shift_unpack(MhiHeatShift* s, uint32_t word);

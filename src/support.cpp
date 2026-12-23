@@ -12,6 +12,7 @@
 #include "mhi_temp.h"
 #include "mhi_uptime.h"
 #include "mhi_wifi_sm.h"
+#include "commands.h"
 #include "safe_mode.h"
 
 MqttSocket espClient;
@@ -665,6 +666,7 @@ void setupOTA() {
   });
   ArduinoOTA.onEnd([]() {
     Serial.println(F("\nEnd"));
+    heat_target_save(mhi_heat_shift_pack(&heat_shift));  // fork #71: only on success, right before the restart
   });
   ArduinoOTA.onProgress([](unsigned int progress, unsigned int total) {
     Serial.printf_P(PSTR("Progress: %u%%\n"), (progress / (total / 100)));

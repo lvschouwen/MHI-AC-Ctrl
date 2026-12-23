@@ -122,6 +122,40 @@ static void test_nothing_active_after_init(void) {
   TEST_ASSERT_EQUAL_FLOAT(18.0f, mhi_heat_shift_setpoint(&s, 0x80 | 36));
 }
 
+// Fork #71: a target carried over a restart.
+static void test_a_target_survives_a_restart(void) {
+  heating_at_21();
+  uint8_t db2 = 33;
+  mhi_heat_shift_request(&s, 16.5f, true, &db2);
+  const uint32_t word = mhi_heat_shift_pack(&s);
+  mhi_heat_shift_init(&s);
+  TEST_ASSERT_TRUE(mhi_heat_shift_unpack(&s, word));
+  TEST_ASSERT_FALSE(mhi_heat_shift_on_mode(&s, true));
+  TEST_ASSERT_FALSE(mhi_heat_shift_on_bus_db2(&s, 0x80 | 36));
+  TEST_ASSERT_EQUAL_FLOAT(16.5f, mhi_heat_shift_setpoint(&s, 0x80 | 36));
+}
+
+static void test_the_remote_during_the_restart_wins(void) {
+  heating_at_21();
+  uint8_t db2 = 32;
+  mhi_heat_shift_request(&s, 16.0f, true, &db2);
+  const uint32_t word = mhi_heat_shift_pack(&s);
+  mhi_heat_shift_init(&s);
+  mhi_heat_shift_unpack(&s, word);
+  TEST_ASSERT_TRUE(mhi_heat_shift_on_bus_db2(&s, 42));
+  mhi_heat_shift_unpack(&s, word);
+  TEST_ASSERT_TRUE(mhi_heat_shift_on_mode(&s, false));
+}
+
+static void test_no_shift_and_noise_restore_nothing(void) {
+  mhi_heat_shift_init(&s);
+  TEST_ASSERT_EQUAL_UINT32(0, mhi_heat_shift_pack(&s));
+  const uint32_t bad[] = {0, 0xffffffffu, 0x485320deu, 0x485313ecu /* 9.5 */, 0x485324dbu /* 18 */, 0x123420dfu};
+  for (uint32_t w : bad) TEST_ASSERT_FALSE(mhi_heat_shift_unpack(&s, w));
+  TEST_ASSERT_FALSE(mhi_heat_shift_active(&s));
+  TEST_ASSERT_TRUE(mhi_heat_shift_unpack(&s, 0x485320dfu));  // 16, for contrast
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_a_target_below_18_in_heat_writes_18_and_shifts);
@@ -133,5 +167,8 @@ int main(void) {
   RUN_TEST(test_db2_already_18_confirms_at_once);
   RUN_TEST(test_a_new_target_below_18_moves_the_shift);
   RUN_TEST(test_nothing_active_after_init);
+  RUN_TEST(test_a_target_survives_a_restart);
+  RUN_TEST(test_the_remote_during_the_restart_wins);
+  RUN_TEST(test_no_shift_and_noise_restore_nothing);
   return UNITY_END();
 }

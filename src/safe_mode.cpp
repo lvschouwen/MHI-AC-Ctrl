@@ -18,6 +18,9 @@ static_assert(SAFE_MODE_RTC_BLOCK + 3 <= CRASH_INFO_RTC_BLOCK, "the crash detail
 #define CRASH_SNAPSHOT_RTC_BLOCK 42
 static_assert(CRASH_INFO_RTC_BLOCK + MHI_CRASH_RECORD_WORDS <= CRASH_SNAPSHOT_RTC_BLOCK, "the AC snapshot must not overlap the crash details");
 static_assert(CRASH_SNAPSHOT_RTC_BLOCK + MHI_CRASH_SNAPSHOT_WORDS <= 128, "RTC user memory is 128 words");
+// The heat target below 18 across a chosen restart (fork #71): one word.
+#define HEAT_TARGET_RTC_BLOCK 45
+static_assert(CRASH_SNAPSHOT_RTC_BLOCK + MHI_CRASH_SNAPSHOT_WORDS <= HEAT_TARGET_RTC_BLOCK, "the heat target must not overlap the AC snapshot");
 
 // The last AC state seen, kept in plain RAM by crash_info_note_status() and
 // copied to RTC by the crash hook, which may only read and write words.
@@ -65,6 +68,21 @@ void safe_mode_clear_after_boot(uint32_t now_ms) {
   if (boot.count == 0) return;  // the record already says 0
   mhi_safe_record_clear_count(record);
   ESP.rtcUserMemoryWrite(SAFE_MODE_RTC_BLOCK, record, sizeof(record));
+}
+
+bool soft_restarted() {
+  return ESP.getResetInfoPtr()->reason == MHI_RESET_SOFT_RESTART;
+}
+
+void heat_target_save(uint32_t word) {
+  ESP.rtcUserMemoryWrite(HEAT_TARGET_RTC_BLOCK, &word, sizeof(word));
+}
+
+uint32_t heat_target_take() {
+  uint32_t word = 0;
+  if (!ESP.rtcUserMemoryRead(HEAT_TARGET_RTC_BLOCK, &word, sizeof(word)) || !soft_restarted()) word = 0;
+  heat_target_save(0);  // once: a later crash must not bring an old target back
+  return word;
 }
 
 uint8_t safe_mode_entries() {
