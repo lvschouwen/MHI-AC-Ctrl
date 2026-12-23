@@ -80,6 +80,10 @@ on one outdoor unit"; this section is the internal rules that back it.
 - **Reconnects are held after short sessions** (`MhiSessionHold` in `mhi_link`):
   5 s, doubling to 60 s, until a session lasts 60 s. Failed attempts keep their
   own 5 s pacing, on which the Wi-Fi reset after ten failures depends.
+- **A nearly empty heap restarts an idle unit** (`mhi_heap_guard`): the loss
+  during Wi-Fi outages has no known fix. The 5 min skip the 1-2 KB a closing
+  connection holds; the first hour is exempt so a build that is always low
+  cannot loop.
 
 ## MQTT buffer sizing
 

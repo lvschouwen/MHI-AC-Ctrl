@@ -17,6 +17,7 @@
 #include "mhi_diag.h"
 #include "mhi_diag_frame.h"
 #include "mhi_fan.h"
+#include "mhi_heap_guard.h"
 #include "mhi_link.h"
 #include "mhi_mqtt.h"
 #include "mhi_safe_mode.h"
@@ -559,7 +560,8 @@ void loop() {
   // branches below now mark MQTT as not connected when it cannot be. A
   // stronger-AP scan while the link is still up does not: MQTT is still there.
   // CONTINUE_WITHOUT_MQTT builds (the live units, #15 C2) never read it.
-  if (rescue_loop()) {  // fork #28: the rescue access point is up, OTA only; with CONTINUE_WITHOUT_MQTT the AC keeps being served
+  const bool rescue_up = rescue_loop();
+  if (rescue_up) {  // fork #28: the rescue access point is up, OTA only; with CONTINUE_WITHOUT_MQTT the AC keeps being served
     MQTTStatus = MQTT_NOT_CONNECTED;  // station is off while the access point is up
     ArduinoOTA.handle();
   }
@@ -593,6 +595,20 @@ void loop() {
   mhi_subscribe_window_tick(&subscribe_window, millis());  // latches the window closed, whatever the uptime (fork #50)
   publishTelemetry();  // every pass, connected or not, so the uptime counter never misses a millis() wrap
   safe_mode_clear_after_boot(millis());  // fork #23: up 120 s, so the crashes before do not count towards a loop
+
+  // Fork #71: Wi-Fi outages can eat the heap for good. Restart before it runs
+  // out, but only while the AC is known to be off and nothing else is going on:
+  // a cleaning cycle would no longer be recognised after a boot, and a rescue
+  // access point may be about to take an upload. Not cleaning.state == 0: it is
+  // unknown for a moment after every MQTT reconnect, which would start the wait
+  // over again and again on just the bad link this is for.
+  static MhiHeapGuard heap_guard = {0, false, false};
+  const uint32_t free_heap = ESP.getFreeHeap();
+  if (mhi_heap_restart_due(&heap_guard, millis(), free_heap, HEAP_RESTART_BELOW,
+                           power_status == off && cleaning.state != 1 && !rescue_up)) {
+    Serial.printf_P(PSTR("Only %u bytes of heap left for 5 min and the AC is off: restarting\n"), (unsigned)free_heap);
+    ESP.restart();
+  }
 
 #if TEMP_MEASURE_PERIOD > 0
   // A reading has come back since setup or since the last fault. Decides

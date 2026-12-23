@@ -157,6 +157,11 @@ Note: The topic and the payload text of the status data is adaptable by defines 
 #define TELEMETRY_PERIOD 300   // seconds between the periodic publishes, 1..86400; the group record goes out at the same rhythm, so the build refuses 0
 ```
 
+A long Wi-Fi outage can cost heap that does not come back ([#71](https://github.com/lvschouwen/MHI-AC-Ctrl/issues/71)). The unit restarts itself when the free heap stays below `HEAP_RESTART_BELOW` for 5 minutes, but only while the AC is off, no `Cleaning` runs and the rescue access point is down, and never in the first hour after a boot. `ResetReason` then reads `Software/System restart`, as after a flash; the low `FreeHeap` just before tells them apart. As after every boot with the AC off, the fan setting goes to Auto.
+```cpp
+#define HEAP_RESTART_BELOW 8192   // bytes; 0 turns the restart off
+```
+
 ### MQTT operating data
 MHI-AC-Ctrl can provide operating data of the indoor and outdoor unit. This data is not needed for daily use, but might be interesting in specific use cases. Operating data is only published when there is a change of the content. The retained flag is `true`.
 The path to the operating data topic can be adapted.

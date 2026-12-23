@@ -221,6 +221,10 @@ static_assert(RESCUE_AP_BACKOFF_MAX_MIN <= 70000, "RESCUE_AP_BACKOFF_MAX_MIN in 
 #error "TELEMETRY_PERIOD must be 1..86400 seconds: the group record is re-sent every period and a unit counts as gone after 3 of them, in 32-bit milliseconds (fork #22)"
 #endif
 
+#ifndef HEAP_RESTART_BELOW
+#define HEAP_RESTART_BELOW 8192                     // restart when the free heap stays below this many bytes for 5 min while the AC is off (fork #71); 0 turns it off
+#endif
+
 #ifndef MQTT_SERVER
 #define MQTT_SERVER "192.168.178.111"               // broker name or IP address of the broker
 #endif
