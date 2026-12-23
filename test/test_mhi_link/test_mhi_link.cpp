@@ -137,6 +137,69 @@ static void test_a_broker_outage_under_50_s_does_not_reach_the_wifi_reset(void) 
   TEST_ASSERT_TRUE(mhi_retry_due(&pacer, 50000, 5000));  // the 11th
 }
 
+// --- MQTT session hold (issue #71) ------------------------------------------
+
+static const uint32_t kStable = 60000, kHold = 5000, kMax = 60000;
+
+// One session of length_ms from *now, then the wait until a connect is allowed.
+static uint32_t wait_after_session(MhiSessionHold* h, uint32_t* now, uint32_t length_ms) {
+  mhi_session_started(h, *now);
+  for (uint32_t t = 0; t < length_ms; t += 1000) mhi_session_alive(h, *now + t, kStable);
+  *now += length_ms;
+  mhi_session_alive(h, *now, kStable);
+  mhi_session_ended(h, *now);
+  uint32_t waited = 0;
+  while (mhi_session_holding(h, *now, kHold, kMax)) {
+    *now += 1000;
+    waited += 1000;
+  }
+  return waited;
+}
+
+static void test_the_first_connect_after_boot_is_not_held(void) {
+  MhiSessionHold h = {0, 0, 0, false};
+  TEST_ASSERT_FALSE(mhi_session_holding(&h, 0, kHold, kMax));
+}
+
+static void test_a_drop_after_a_stable_session_is_not_held(void) {
+  MhiSessionHold h = {0, 0, 0, false};
+  uint32_t now = 1000;
+  TEST_ASSERT_EQUAL_UINT32(0, wait_after_session(&h, &now, 60000));
+}
+
+static void test_short_sessions_double_the_hold_up_to_the_maximum(void) {
+  MhiSessionHold h = {0, 0, 0, false};
+  uint32_t now = 1000;
+  const uint32_t want[] = {5000, 10000, 20000, 40000, 60000, 60000};
+  for (uint32_t w : want) TEST_ASSERT_EQUAL_UINT32(w, wait_after_session(&h, &now, 20000));
+  for (int i = 0; i < 300; i++) wait_after_session(&h, &now, 0);  // the count saturates
+  TEST_ASSERT_EQUAL_UINT32(60000, wait_after_session(&h, &now, 0));
+}
+
+static void test_a_stable_session_starts_the_hold_over(void) {
+  MhiSessionHold h = {0, 0, 0, false};
+  uint32_t now = 1000;
+  for (int i = 0; i < 4; i++) wait_after_session(&h, &now, 10000);
+  TEST_ASSERT_EQUAL_UINT32(0, wait_after_session(&h, &now, 90000));
+  TEST_ASSERT_EQUAL_UINT32(5000, wait_after_session(&h, &now, 10000));
+}
+
+static void test_the_session_hold_survives_the_millis_wrap(void) {
+  MhiSessionHold h = {0, 0, 0, false};
+  uint32_t now = 0xFFFFF000u;  // the session crosses the wrap
+  TEST_ASSERT_EQUAL_UINT32(5000, wait_after_session(&h, &now, 10000));
+  now = 0xFFFFF000u;  // the hold does
+  TEST_ASSERT_EQUAL_UINT32(10000, wait_after_session(&h, &now, 0));
+}
+
+static void test_a_hold_that_is_over_stays_over(void) {
+  MhiSessionHold h = {0, 0, 0, false};
+  uint32_t now = 1000;
+  wait_after_session(&h, &now, 0);
+  // Failed attempts for the length of a millis() wrap must not start it again.
+  TEST_ASSERT_FALSE(mhi_session_holding(&h, now - 4000, kHold, kMax));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_a_link_that_was_never_up_has_not_dropped);
@@ -156,5 +219,11 @@ int main(void) {
   RUN_TEST(test_pacing_survives_the_millis_wrap);
   RUN_TEST(test_a_reset_while_connected_makes_the_next_drop_try_at_once);
   RUN_TEST(test_a_broker_outage_under_50_s_does_not_reach_the_wifi_reset);
+  RUN_TEST(test_the_first_connect_after_boot_is_not_held);
+  RUN_TEST(test_a_drop_after_a_stable_session_is_not_held);
+  RUN_TEST(test_short_sessions_double_the_hold_up_to_the_maximum);
+  RUN_TEST(test_a_stable_session_starts_the_hold_over);
+  RUN_TEST(test_the_session_hold_survives_the_millis_wrap);
+  RUN_TEST(test_a_hold_that_is_over_stays_over);
   return UNITY_END();
 }

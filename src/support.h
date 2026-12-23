@@ -322,6 +322,7 @@ static_assert(sizeof(OTA_PASSWORD) > 1, "OTA_PASSWORD is empty: set it in src/co
 // *** The configuration ends here ***
 
 #include <ESP8266WiFi.h>        // https://github.com/esp8266/Arduino/tree/master/libraries/ESP8266WiFi
+#include "mqtt_socket.h"
 #include <PubSubClient.h>       // https://github.com/hmueller01/pubsubclient3
 #include <ArduinoOTA.h>         // https://github.com/esp8266/Arduino/tree/master/libraries/ArduinoOTA
 
@@ -378,7 +379,7 @@ static_assert(mhi_group_default_outdoor_id_len(GROUP_ROOT) <= MHI_GROUP_ID_MAX,
               "the outdoor ID derived from GROUP_ROOT is longer than 40 characters: define HA_OUTDOOR_ID");
 #endif
 
-extern WiFiClient espClient;                                    // the MQTT socket; main.cpp sets its timeout (fork #49)
+extern MqttSocket espClient;                                    // the MQTT socket; main.cpp sets its timeout (fork #49)
 extern PubSubClient MQTTclient;
 // The window after a subscribe in which set/* messages may be retained redeliveries
 // (fork #50, mhi_subscribe_window.h): at least 3 s, extended to 1 s after each message

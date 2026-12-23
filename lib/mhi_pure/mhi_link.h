@@ -48,3 +48,26 @@ void mhi_retry_reset(MhiRetryPacer* pacer);
 
 // Whether an attempt may be made at now_ms. Records it when it may.
 bool mhi_retry_due(MhiRetryPacer* pacer, uint32_t now_ms, uint32_t interval_ms);
+
+// Holds off the next connect while sessions keep ending quickly (fork #71). A
+// session that stays up for stable_ms is a good one: after it, the next connect
+// is due at once. Each shorter one in a row doubles the wait, from hold_ms up to
+// max_ms. Only the time to the first attempt after a session is held; attempts
+// that fail are paced by MhiRetryPacer.
+struct MhiSessionHold {
+  uint32_t since_ms;  // when the session started, or, while holding, when it ended
+  uint8_t shorts;     // short sessions in a row
+  uint8_t stable;     // 1 once this session has lasted stable_ms (latched, so the millis() wrap is harmless)
+  bool holding;
+};
+
+void mhi_session_started(MhiSessionHold* h, uint32_t now_ms);
+
+// Every pass while connected.
+void mhi_session_alive(MhiSessionHold* h, uint32_t now_ms, uint32_t stable_ms);
+
+// Once per session, when it is found down.
+void mhi_session_ended(MhiSessionHold* h, uint32_t now_ms);
+
+// Whether a connect must still wait. Latches off once the wait is over.
+bool mhi_session_holding(MhiSessionHold* h, uint32_t now_ms, uint32_t hold_ms, uint32_t max_ms);

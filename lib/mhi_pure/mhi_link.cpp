@@ -29,3 +29,32 @@ bool mhi_retry_due(MhiRetryPacer* pacer, uint32_t now_ms, uint32_t interval_ms) 
   pacer->attempted = true;
   return true;
 }
+
+void mhi_session_started(MhiSessionHold* h, uint32_t now_ms) {
+  h->since_ms = now_ms;
+  h->stable = 0;
+  h->holding = false;
+}
+
+void mhi_session_alive(MhiSessionHold* h, uint32_t now_ms, uint32_t stable_ms) {
+  if (h->stable || now_ms - h->since_ms < stable_ms) return;
+  h->stable = 1;
+  h->shorts = 0;
+}
+
+void mhi_session_ended(MhiSessionHold* h, uint32_t now_ms) {
+  if (h->stable) return;
+  if (h->shorts < UINT8_MAX) h->shorts++;
+  h->since_ms = now_ms;
+  h->holding = true;
+}
+
+bool mhi_session_holding(MhiSessionHold* h, uint32_t now_ms, uint32_t hold_ms, uint32_t max_ms) {
+  if (!h->holding) return false;
+  uint32_t wait = hold_ms;
+  for (uint8_t i = 1; i < h->shorts && wait < max_ms; i++) wait *= 2;
+  if (wait > max_ms) wait = max_ms;
+  if (now_ms - h->since_ms < wait) return true;
+  h->holding = false;
+  return false;
+}

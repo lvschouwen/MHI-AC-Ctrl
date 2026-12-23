@@ -14,7 +14,7 @@
 #include "mhi_wifi_sm.h"
 #include "safe_mode.h"
 
-WiFiClient espClient;
+MqttSocket espClient;
 PubSubClient MQTTclient(espClient);
 int WIFI_lost = 0;
 int MQTT_lost = 0;
@@ -102,6 +102,12 @@ static const unsigned long kWiFiScanDeadlineMs = 30000;
 // outage. OTA is served in between; SPI only with CONTINUE_WITHOUT_MQTT, since
 // without it loop() skips the SPI core whenever MQTT is down.
 static const unsigned long kMqttRetryIntervalMs = 5000;
+// Fork #71: on a bad link every connect republishes the state and all discovery
+// rows, loads the link and ends the session again. Sessions shorter than
+// kMqttStableMs make the wait before the next connect double, up to the maximum.
+static const uint32_t kMqttStableMs = 60000;
+static const uint32_t kMqttHoldMs = 5000;
+static const uint32_t kMqttHoldMaxMs = 60000;
 // Upstream #224: a router with 802.11ax on 2.4 GHz can refuse the default 11n
 // join and look like a wrong password, and only 11g gets in. A unit that is
 // off the network cannot be told to change, so it falls back on its own after
@@ -419,9 +425,14 @@ int MQTTreconnect() {
   static int reconnect_trials=0;
   static bool mqtt_was_up = false;
   static MhiRetryPacer mqtt_retry = {0, false};
-  if (mhi_link_dropped(&mqtt_was_up, MQTTclient.connected()))
+  static MhiSessionHold session_hold = {0, 0, 0, false};
+  if (mhi_link_dropped(&mqtt_was_up, MQTTclient.connected())) {
     MQTT_lost++;
+    mhi_session_ended(&session_hold, millis());
+  }
   if(!MQTTclient.connected()) {
+    if (mhi_session_holding(&session_hold, millis(), kMqttHoldMs, kMqttHoldMaxMs))
+      return MQTT_NOT_CONNECTED;
     if (!mhi_retry_due(&mqtt_retry, millis(), kMqttRetryIntervalMs))
       return MQTT_NOT_CONNECTED;
     Serial.printf_P(PSTR("MQTTreconnect(): Attempting MQTT connection (MQTTclient.state=%i), WiFi.status()=%i ...\n"), MQTTclient.state(), WiFi.status());  // state(), see https://pubsubclient.knolleary.net/api#state
@@ -438,6 +449,10 @@ int MQTTreconnect() {
       Serial.println(F(" connected"));
       Serial.printf_P(PSTR("MQTTclient.connected=%i\n"), MQTTclient.connected());
       reconnect_trials=0;
+      // Up from here: a connection that breaks in the burst below, or in this same
+      // pass after it, is a lost session too, counted on the next pass (fork #71).
+      mqtt_was_up = true;
+      mhi_session_started(&session_hold, millis());
       mqtt_publish_state();
       mqtt_publish_ap_list();
       mqtt_publish_wiring();
@@ -447,16 +462,17 @@ int MQTTreconnect() {
         // client: left alone, this unit would stay "connected" with some
         // topics never subscribed (e.g. no members/+, so it never sees the
         // other publisher and never demotes). Drop the TCP connection so the
-        // next pass sees !connected(), reconnects after the 5 s pacing and
+        // next pass sees !connected(), reconnects after the session hold and
         // subscribes everything again from scratch.
         Serial.println(F("MQTTreconnect(): a subscribe failed, dropping the connection so the next pass reconnects and resubscribes"));
-        MQTT_lost++;  // the link never looked up to mhi_link_dropped(), so count the drop here
         mqtt_drop_connection();
         return MQTT_NOT_CONNECTED;
       }
       mhi_subscribe_window_mark(&subscribe_window, millis(), kSubscribeMinMs);  // retained set/reset arrives now (fork #50)
       ultoa(mhi_elapsed_ms(burst_start, millis()), strtmp, 10);  // published after the burst it measures
       output_P((ACStatus)type_status, PSTR(TOPIC_CONNECT_BURST_MS), strtmp);
+      if (!MQTTclient.connected())  // the burst broke the link (fork #71)
+        return MQTT_NOT_CONNECTED;
       return MQTT_RECONNECTED;
     }
     else {
@@ -469,6 +485,7 @@ int MQTTreconnect() {
     }
   }
   mhi_retry_reset(&mqtt_retry);
+  mhi_session_alive(&session_hold, millis(), kMqttStableMs);
   MQTTclient.loop();
   return MQTT_CONNECT_OK;  // ours, not PubSubClient's MQTT_CONNECTED; both are 0
 }

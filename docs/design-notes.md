@@ -70,6 +70,17 @@ on one outdoor unit"; this section is the internal rules that back it.
   whose `Action` is active, by their `OU-EEV1` (Expansion valve, fork #41)
   share. An idle unit's valve drops to 0.
 
+## Broken MQTT stream (fork #71)
+
+- **A short write ends the connection.** PubSubClient3 returns false from
+  `publish()` after a partial packet but keeps the connection open, so the next
+  packet would land inside the unfinished one. `MqttSocket` (`src/mqtt_socket.h`)
+  aborts on any short write; call sites do not check results. Never hand
+  PubSubClient a plain `WiFiClient`.
+- **Reconnects are held after short sessions** (`MhiSessionHold` in `mhi_link`):
+  5 s, doubling to 60 s, until a session lasts 60 s. Failed attempts keep their
+  own 5 s pacing, on which the Wi-Fi reset after ten failures depends.
+
 ## MQTT buffer sizing
 
 PubSubClient3 **streams** an outgoing publish (`beginPublishImpl()` only needs
