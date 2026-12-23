@@ -1,0 +1,2 @@
+homeassistant/sensor/ac_slaapkamer_wifi_joins/config
+{"~":"airco/slaapkamer","name":"Wi-Fi joins","uniq_id":"ac_slaapkamer_wifi_joins","default_entity_id":"sensor.ac_slaapkamer_wi_fi_joins","stat_t":"~/WifiJoins","stat_cla":"total_increasing","ent_cat":"diagnostic","avty_t":"~/connected","pl_avail":"1","pl_not_avail":"0","dev":{"ids":["airco-slaapkamer"],"name":"AC Slaapkamer","mf":"Mitsubishi Heavy Industries","mdl":"MHI-AC-Ctrl","sw":"batchc-fixture"}}

@@ -50,6 +50,24 @@
 #ifndef TOPIC_CONNECT_BURST_MS
 #define TOPIC_CONNECT_BURST_MS "ConnectBurstMs"  // how long the last MQTT connect and subscribe blocked the main loop, ms (fork #51)
 #endif
+#ifndef TOPIC_MIN_FREE_HEAP
+#define TOPIC_MIN_FREE_HEAP "MinFreeHeap"  // the lowest free heap since boot, bytes (fork #71)
+#endif
+#ifndef TOPIC_MAX_FREE_BLOCK
+#define TOPIC_MAX_FREE_BLOCK "MaxFreeBlock"  // the largest block the heap can still give out, bytes (fork #71)
+#endif
+#ifndef TOPIC_TCP_OPEN
+#define TOPIC_TCP_OPEN "TcpOpen"  // TCP connections that are open or connecting (fork #71)
+#endif
+#ifndef TOPIC_TCP_CLOSING
+#define TOPIC_TCP_CLOSING "TcpClosing"  // closed TCP connections lwIP still holds (fork #71)
+#endif
+#ifndef TOPIC_WIFI_JOINS
+#define TOPIC_WIFI_JOINS "WifiJoins"  // Wi-Fi join attempts since boot (fork #71)
+#endif
+#ifndef TOPIC_WIFI_RESETS
+#define TOPIC_WIFI_RESETS "WifiResets"  // Wi-Fi resets by the unit itself, because MQTT kept failing, since boot (fork #71)
+#endif
 #ifndef TOPIC_RESET_REASON
 #define TOPIC_RESET_REASON "ResetReason"
 #endif

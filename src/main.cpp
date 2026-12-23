@@ -608,9 +608,19 @@ void loop() {
   // over again and again on just the bad link this is for.
   static MhiHeapGuard heap_guard = {0, false, false};
   const uint32_t free_heap = ESP.getFreeHeap();
-  if (mhi_heap_restart_due(&heap_guard, millis(), free_heap, HEAP_RESTART_BELOW,
+  if (mhi_heap_restart_due(&heap_guard, millis(), free_heap, HEAP_RESTART_BELOW, MHI_HEAP_LOW_MS,
                            power_status == off && cleaning.state != 1 && !rescue_up)) {
     Serial.printf_P(PSTR("Only %u bytes of heap left for 5 min and the AC is off: restarting\n"), (unsigned)free_heap);
+    heat_target_save(mhi_heat_shift_pack(&heat_shift));
+    ESP.restart();
+  }
+  // Nearly empty, or too fragmented to give out a useful block: a crash is near,
+  // so restart whatever the AC is doing. It runs on by itself meanwhile, and the
+  // fan setting and heat target survive a restart but not a crash.
+  static MhiHeapGuard urgent_guard = {0, false, false};
+  const uint32_t largest_block = heap_sample();
+  if (mhi_heap_restart_due(&urgent_guard, millis(), largest_block, HEAP_RESTART_URGENT_BELOW, MHI_HEAP_URGENT_MS, !rescue_up)) {
+    Serial.printf_P(PSTR("Largest free block only %u bytes for 1 min: restarting\n"), (unsigned)largest_block);
     heat_target_save(mhi_heat_shift_pack(&heat_shift));
     ESP.restart();
   }

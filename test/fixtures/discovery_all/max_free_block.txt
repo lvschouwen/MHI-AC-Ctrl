@@ -1,0 +1,2 @@
+homeassistant/sensor/ac_slaapkamer_max_free_block/config
+{"~":"airco/slaapkamer","name":"Largest free block","uniq_id":"ac_slaapkamer_max_free_block","default_entity_id":"sensor.ac_slaapkamer_largest_free_block","stat_t":"~/MaxFreeBlock","dev_cla":"data_size","unit_of_meas":"B","stat_cla":"measurement","ent_cat":"diagnostic","avty_t":"~/connected","pl_avail":"1","pl_not_avail":"0","dev":{"ids":["airco-slaapkamer"],"name":"AC Slaapkamer","mf":"Mitsubishi Heavy Industries","mdl":"MHI-AC-Ctrl","sw":"batchc-fixture"}}

@@ -48,15 +48,24 @@ static void test_an_unknown_state_does_nothing(void) {
   TEST_ASSERT_EQUAL(MHI_WIFI_STEP_NONE, decide(9, true));
 }
 
-// reconnect_trials++ > 9: the eleventh failed attempt in a row resets Wi-Fi.
-static void test_the_eleventh_attempt_exceeds_the_trials(void) {
-  int trials = 0;
-  for (int i = 1; i <= 10; i++) TEST_ASSERT_FALSE_MESSAGE(mhi_reconnect_trials_exceeded(&trials), "attempts 1..10");
-  TEST_ASSERT_EQUAL_INT(10, trials);
-  TEST_ASSERT_TRUE(mhi_reconnect_trials_exceeded(&trials));
-  TEST_ASSERT_EQUAL_INT(11, trials);  // the caller prints it and resets it
-  trials = 0;
-  TEST_ASSERT_FALSE(mhi_reconnect_trials_exceeded(&trials));
+static int attempts_until_reset(MhiWifiReset* r) {
+  int n = 0;
+  while (!mhi_wifi_reset_due(r)) n++;
+  return n;
+}
+
+static void test_wifi_resets_come_after_twice_as_many_attempts_each_time(void) {
+  MhiWifiReset r = {0, 0};
+  const int want[] = {10, 20, 40, 80, 160, 320, 320};
+  for (int w : want) TEST_ASSERT_EQUAL_INT(w, attempts_until_reset(&r));
+}
+
+static void test_a_good_connect_starts_the_wifi_resets_over(void) {
+  MhiWifiReset r = {0, 0};
+  attempts_until_reset(&r);
+  for (int i = 0; i < 5; i++) mhi_wifi_reset_due(&r);
+  mhi_wifi_reset_clear(&r);
+  TEST_ASSERT_EQUAL_INT(10, attempts_until_reset(&r));
 }
 
 int main(int, char**) {
@@ -67,6 +76,7 @@ int main(int, char**) {
   RUN_TEST(test_a_finished_scan_for_a_stronger_ap_leaves_the_link_alone);
   RUN_TEST(test_a_join_attempt_succeeds_or_times_out_after_more_than_ten_seconds);
   RUN_TEST(test_an_unknown_state_does_nothing);
-  RUN_TEST(test_the_eleventh_attempt_exceeds_the_trials);
+  RUN_TEST(test_wifi_resets_come_after_twice_as_many_attempts_each_time);
+  RUN_TEST(test_a_good_connect_starts_the_wifi_resets_over);
   return UNITY_END();
 }

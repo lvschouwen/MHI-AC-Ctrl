@@ -1,0 +1,2 @@
+homeassistant/sensor/MHI-AC-Ctrl_wifi_resets/config
+{"~":"MHI-AC-Ctrl","name":"Wi-Fi resets","uniq_id":"MHI-AC-Ctrl_wifi_resets","stat_t":"~/WifiResets","stat_cla":"total_increasing","ent_cat":"diagnostic","avty_t":"~/connected","pl_avail":"1","pl_not_avail":"0","dev":{"ids":["MHI-AC-Ctrl"],"name":"MHI-AC-Ctrl","mf":"Mitsubishi Heavy Industries","mdl":"MHI-AC-Ctrl","sw":"fixture"}}

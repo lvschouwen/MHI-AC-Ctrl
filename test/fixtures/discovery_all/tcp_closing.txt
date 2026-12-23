@@ -1,0 +1,2 @@
+homeassistant/sensor/ac_slaapkamer_tcp_closing/config
+{"~":"airco/slaapkamer","name":"TCP connections closing","uniq_id":"ac_slaapkamer_tcp_closing","default_entity_id":"sensor.ac_slaapkamer_tcp_connections_closing","stat_t":"~/TcpClosing","stat_cla":"measurement","ent_cat":"diagnostic","avty_t":"~/connected","pl_avail":"1","pl_not_avail":"0","dev":{"ids":["airco-slaapkamer"],"name":"AC Slaapkamer","mf":"Mitsubishi Heavy Industries","mdl":"MHI-AC-Ctrl","sw":"batchc-fixture"}}

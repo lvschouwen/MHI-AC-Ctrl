@@ -6,6 +6,7 @@
 #include "MHI-AC-Ctrl.h"
 #include "mhi_diag.h"
 #include "mhi_discovery.h"
+#include "mhi_link.h"
 #include "support.h"
 
 #ifdef HA_DISCOVERY
@@ -61,7 +62,8 @@ static MhiDiscoveryCtx ctx = {
             HA_NAME_CLEANING, HA_NAME_TROOM_EXTERNAL, HA_NAME_CRASH_INFO,
             HA_NAME_REMOTE, HA_NAME_IU_FAN_SPEED, HA_NAME_INTERNAL_SETPOINT,
             HA_NAME_EXPANSION_VALVE, HA_NAME_COIL_TEMP, HA_NAME_VERSION, HA_NAME_OU_DISCHARGE_TEMP, HA_NAME_OU_SUPERHEAT,
-            HA_NAME_CMD_UNCONFIRMED, HA_NAME_LOOP_MAX, HA_NAME_CONNECT_BURST},
+            HA_NAME_CMD_UNCONFIRMED, HA_NAME_LOOP_MAX, HA_NAME_CONNECT_BURST,
+            HA_NAME_MIN_FREE_HEAP, HA_NAME_MAX_FREE_BLOCK, HA_NAME_TCP_OPEN, HA_NAME_TCP_CLOSING, HA_NAME_WIFI_JOINS, HA_NAME_WIFI_RESETS},
 #ifdef HA_RESET_REASON_TPL
   .reset_reason_tpl = HA_RESET_REASON_TPL,
 #else
@@ -114,7 +116,16 @@ static MhiDiscoveryCtx ctx = {
   .t_op_td = TOPIC_TD, .t_op_tdsh = TOPIC_TDSH,
   .t_cmd_unconfirmed = TOPIC_CMD_UNCONFIRMED,
   .t_loop_max = TOPIC_LOOP_MAX_MS, .t_connect_burst = TOPIC_CONNECT_BURST_MS,
+  .t_min_free_heap = TOPIC_MIN_FREE_HEAP, .t_max_free_block = TOPIC_MAX_FREE_BLOCK, .t_tcp_open = TOPIC_TCP_OPEN,
+  .t_tcp_closing = TOPIC_TCP_CLOSING, .t_wifi_joins = TOPIC_WIFI_JOINS, .t_wifi_resets = TOPIC_WIFI_RESETS,
 };
+
+// Fork #71: about 20 KB of configs, already retained at the broker. They wait
+// until the session has shown it holds, and leave the link room in between.
+static const uint32_t kDiscoverySettleMs = 30000;
+static const uint32_t kDiscoveryRowMs = 250;
+static MhiSettle settle = {0, false};
+static MhiRetryPacer row_pacer = {0, false};
 
 static bool modes_ok = false;
 static uint8_t next_row = MHI_DISCOVERY_ROWS;          // the unit rows; nothing to publish until a connect
@@ -141,6 +152,7 @@ void discovery_setup() {
 }
 
 void discovery_restart() {
+  mhi_settle_start(&settle, millis());
   next_row = 0;
   unit_row_skipped = false;
   status_ok = false;  // until the unit rows are through
@@ -183,6 +195,9 @@ static bool publish_row(MhiDiscoveryRow row) {
 
 void discovery_loop() {
   if (!MQTTclient.connected()) return;
+  if (!mhi_settled(&settle, millis(), kDiscoverySettleMs)) return;
+  if (next_row >= MHI_DISCOVERY_ROWS && next_outdoor_row >= MHI_DISCOVERY_ROWS) return;
+  if (!mhi_retry_due(&row_pacer, millis(), kDiscoveryRowMs)) return;
   if (next_row < MHI_DISCOVERY_ROWS) {
     const MhiDiscoveryRow row = (MhiDiscoveryRow)next_row++;
     if (row == MHI_DISCOVERY_CLIMATE && !modes_ok) {

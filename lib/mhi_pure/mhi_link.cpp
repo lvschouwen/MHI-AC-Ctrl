@@ -58,3 +58,13 @@ bool mhi_session_holding(MhiSessionHold* h, uint32_t now_ms, uint32_t hold_ms, u
   h->holding = false;
   return false;
 }
+
+void mhi_settle_start(MhiSettle* s, uint32_t now_ms) {
+  s->since_ms = now_ms;
+  s->settled = false;
+}
+
+bool mhi_settled(MhiSettle* s, uint32_t now_ms, uint32_t wait_ms) {
+  if (!s->settled && now_ms - s->since_ms >= wait_ms) s->settled = true;
+  return s->settled;
+}

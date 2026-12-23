@@ -23,7 +23,8 @@ static const char* const kComponent[MHI_DISCOVERY_ROWS] = {
   "sensor", "sensor", "sensor", "sensor", "binary_sensor", "sensor", "sensor",
   "sensor", "button", "sensor", "binary_sensor", "binary_sensor", "sensor",
   "binary_sensor", "sensor", "sensor",
-  "sensor", "sensor", "sensor", "sensor", "sensor", "sensor", "sensor", "sensor"};
+  "sensor", "sensor", "sensor", "sensor", "sensor", "sensor", "sensor", "sensor",
+  "sensor", "sensor", "sensor", "sensor", "sensor", "sensor"};
 static const char* const kSuffix[MHI_DISCOVERY_ROWS] = {
   "", "vanes", "silent", "problem", "wiring", "uptime", "free_heap", "rssi", "reset_reason", "wifi_phy",
   "vanes_lr", "3d_auto", "frame_errors", "frame_timeouts", "error_code",
@@ -31,7 +32,8 @@ static const char* const kSuffix[MHI_DISCOVERY_ROWS] = {
   "group_role", "restart", "run_time", "cleaning", "external_troom", "crash_info",
   "remote", "iu_fan_speed", "internal_setpoint",
   "expansion_valve", "coil_temp", "version", "discharge_temp", "discharge_superheat", "cmd_unconfirmed",
-  "loop_max_ms", "connect_burst_ms"};
+  "loop_max_ms", "connect_burst_ms",
+  "min_free_heap", "max_free_block", "tcp_open", "tcp_closing", "wifi_joins", "wifi_resets"};
 static const char* const kHaModes[6] = {"off", "auto", "dry", "cool", "fan_only", "heat"};
 
 struct Out {
@@ -101,13 +103,13 @@ MhiDiscoveryRow mhi_discovery_next_outdoor_row(uint8_t from) {
 }
 
 // The first outdoor block is the seven rows of fork #19, the second the two of
-// fork #41; the unit rows of forks #60 and #51 follow, and the table ends with
+// fork #41; the unit rows of forks #60, #51 and #71 follow, and the table ends with
 // the last of them. MhiDiscoveryRow is append-only: whoever
 // appends a row decides in mhi_discovery_is_outdoor_row() whether it is an
 // outdoor row, then moves this line.
 static_assert(MHI_DISCOVERY_OU_PROTECTION - MHI_DISCOVERY_OU_OUTDOOR == 6, "the outdoor block is OU_OUTDOOR..OU_PROTECTION");
-static_assert(MHI_DISCOVERY_CONNECT_BURST + 1 == MHI_DISCOVERY_ROWS,
-              "a row appended after MHI_DISCOVERY_CONNECT_BURST: classify it in mhi_discovery_is_outdoor_row() first");
+static_assert(MHI_DISCOVERY_WIFI_RESETS + 1 == MHI_DISCOVERY_ROWS,
+              "a row appended after MHI_DISCOVERY_WIFI_RESETS: classify it in mhi_discovery_is_outdoor_row() first");
 
 static void head(Out* o, const MhiDiscoveryCtx* c, MhiDiscoveryRow row) {
   // The outdoor rows read the group root (fork #22); it never ends in "/", so
@@ -445,6 +447,31 @@ size_t mhi_discovery_build(MhiDiscoveryRow row, const MhiDiscoveryCtx* c, char* 
       // How long the last MQTT connect and subscribe blocked the main loop (fork #51).
       state_topic(&o, c->t_connect_burst);
       put(&o, FMT("\"dev_cla\":\"duration\",\"unit_of_meas\":\"ms\",\"stat_cla\":\"measurement\","));
+      break;
+    // Fork #71: what a Wi-Fi outage does to the heap.
+    case MHI_DISCOVERY_MIN_FREE_HEAP:
+      state_topic(&o, c->t_min_free_heap);
+      put(&o, FMT("\"dev_cla\":\"data_size\",\"unit_of_meas\":\"B\",\"stat_cla\":\"measurement\","));
+      break;
+    case MHI_DISCOVERY_MAX_FREE_BLOCK:
+      state_topic(&o, c->t_max_free_block);
+      put(&o, FMT("\"dev_cla\":\"data_size\",\"unit_of_meas\":\"B\",\"stat_cla\":\"measurement\","));
+      break;
+    case MHI_DISCOVERY_TCP_OPEN:
+      state_topic(&o, c->t_tcp_open);
+      put(&o, FMT("\"stat_cla\":\"measurement\","));
+      break;
+    case MHI_DISCOVERY_TCP_CLOSING:
+      state_topic(&o, c->t_tcp_closing);
+      put(&o, FMT("\"stat_cla\":\"measurement\","));
+      break;
+    case MHI_DISCOVERY_WIFI_JOINS:
+      state_topic(&o, c->t_wifi_joins);
+      put(&o, FMT("\"stat_cla\":\"total_increasing\","));
+      break;
+    case MHI_DISCOVERY_WIFI_RESETS:
+      state_topic(&o, c->t_wifi_resets);
+      put(&o, FMT("\"stat_cla\":\"total_increasing\","));
       break;
     case MHI_DISCOVERY_OU_KWH:  // retired (fork #22): never built, so never published, and never empty
     case MHI_DISCOVERY_ROWS:    // excluded above; keeps -Wswitch exhaustive

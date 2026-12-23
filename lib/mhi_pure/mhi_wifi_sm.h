@@ -36,7 +36,20 @@ enum MhiWifiStep : uint8_t {
 MhiWifiStep mhi_wifi_decide(int status, bool link_up, int scan_state, uint32_t scan_waited_ms, uint32_t scan_deadline_ms,
                             uint32_t connect_waited_ms);
 
-// MQTTreconnect() counts failed attempts and resets Wi-Fi after ten in a row
-// (esp8266/Arduino#7432). Counts this attempt; true when more than ten went by.
-// The caller resets the counter after acting on it.
-bool mhi_reconnect_trials_exceeded(int* trials);
+// MQTTreconnect() resets Wi-Fi when connects keep failing (esp8266/Arduino#7432):
+// after ten failed attempts, and while that does not help after twice as many
+// each time, up to 320 (about 27 min at 5 s). A broker that is down for an hour
+// used to cost a Wi-Fi reset and a rescan every minute (fork #71).
+#define MHI_WIFI_RESET_ATTEMPTS 10
+#define MHI_WIFI_RESET_MAX_DOUBLINGS 5
+
+struct MhiWifiReset {
+  uint16_t failed;    // attempts since the last reset or good connect
+  uint8_t doublings;  // resets since the last good connect, capped
+};
+
+// Before every connect attempt. True: reset Wi-Fi instead of trying.
+bool mhi_wifi_reset_due(MhiWifiReset* r);
+
+// After a connect that worked.
+void mhi_wifi_reset_clear(MhiWifiReset* r);

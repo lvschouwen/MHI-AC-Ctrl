@@ -1,5 +1,6 @@
 #include "support.h"
 #include <Arduino.h>
+#include <lwip/priv/tcp_priv.h>  // tcp_active_pcbs, tcp_tw_pcbs
 
 #include "group.h"
 #include "mhi_diag.h"
@@ -19,6 +20,8 @@ MqttSocket espClient;
 PubSubClient MQTTclient(espClient);
 int WIFI_lost = 0;
 int MQTT_lost = 0;
+static uint32_t wifi_joins = 0;   // WiFi.begin() calls since boot (fork #71)
+static uint32_t wifi_resets = 0;  // Wi-Fi resets MQTTreconnect() did itself (fork #71)
 
 struct rising_edge_cnt_struct{
   volatile uint32_t SCK = 0;
@@ -151,10 +154,12 @@ void handleWiFiScanResult(int WifinetworksFound) {  // Handles async WiFi scan r
       applyPhyModeForJoin();
     if(strongest_AP != -1) {
       Serial.printf_P(PSTR("Connecting from bssid:%s to bssid:%s, channel:%i\n"), WiFi.BSSIDstr().c_str(), WiFi.BSSIDstr(strongest_AP).c_str(), WiFi.channel(strongest_AP));
+      wifi_joins++;
       WiFi.begin(WIFI_SSID, WIFI_PASSWORD, WiFi.channel(strongest_AP), WiFi.BSSID(strongest_AP), true);
     }
     else {
       Serial.println(F("No matching AP found (maybe hidden SSID), however try to connect."));
+      wifi_joins++;
       WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
     }
     WiFiStatus = WIFI_CONNECT_ONGOING;
@@ -223,6 +228,7 @@ static void wifi_scan_gave_up() {
   // handleWiFiScanResult() also falls back to when no AP was found.
   if (WiFi.status() != WL_CONNECTED) {
     applyPhyModeForJoin();
+    wifi_joins++;
     WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
   }
   WiFiStatus = WIFI_CONNECT_ONGOING;
@@ -282,6 +288,43 @@ static MhiFrameStatsPublished frame_stats_published = {{0, 0}, false};
 static MhiLoopGap loop_gap = {0, 0, false};  // the longest start-to-start gap of the core's loop(), see mhi_loop_gap.h (fork #51)
 static uint32_t cmd_unconfirmed = 0;  // from the core, see note_cmd_unconfirmed()
 
+// Fork #71: where the heap goes in a Wi-Fi outage.
+static uint32_t min_free_heap = UINT32_MAX;
+static uint32_t max_free_block = UINT32_MAX;  // until the first sample
+
+uint32_t heap_sample() {
+  static MhiRetryPacer block_pacer = {0, false};
+  const uint32_t free_heap = ESP.getFreeHeap();
+  if (free_heap < min_free_heap) min_free_heap = free_heap;
+  if (mhi_retry_due(&block_pacer, millis(), 1000))  // walks the heap with interrupts off, so not every pass
+    max_free_block = ESP.getMaxFreeBlockSize();
+  return max_free_block;
+}
+
+static void publish_count(PGM_P topic, uint32_t value) {
+  char text[12];
+  ultoa(value, text, 10);
+  output_P((ACStatus)type_status, topic, text);
+}
+
+static void publish_heap_telemetry() {
+  // A connection closed with unsent data stays in lwIP, with its buffers, until
+  // the data is acknowledged or given up on.
+  uint32_t open = 0, closing = 0;
+  for (const tcp_pcb* p = tcp_active_pcbs; p != nullptr; p = p->next) {
+    if (p->state == SYN_SENT || p->state == SYN_RCVD || p->state == ESTABLISHED) open++;
+    else closing++;
+  }
+  for (const tcp_pcb* p = tcp_tw_pcbs; p != nullptr; p = p->next) closing++;
+  heap_sample();
+  publish_count(PSTR(TOPIC_MIN_FREE_HEAP), min_free_heap);
+  publish_count(PSTR(TOPIC_MAX_FREE_BLOCK), max_free_block);
+  publish_count(PSTR(TOPIC_TCP_OPEN), open);
+  publish_count(PSTR(TOPIC_TCP_CLOSING), closing);
+  publish_count(PSTR(TOPIC_WIFI_JOINS), wifi_joins);
+  publish_count(PSTR(TOPIC_WIFI_RESETS), wifi_resets);
+}
+
 static void publishTelemetryNow(uint32_t uptime_s) {
   char strtmp[12];
   itoa(WiFi.RSSI(), strtmp, 10);
@@ -290,6 +333,7 @@ static void publishTelemetryNow(uint32_t uptime_s) {
   output_P((ACStatus)type_status, PSTR(TOPIC_UPTIME), strtmp);
   ultoa(ESP.getFreeHeap(), strtmp, 10);
   output_P((ACStatus)type_status, PSTR(TOPIC_FREE_HEAP), strtmp);
+  publish_heap_telemetry();
   ultoa(mhi_loop_gap_take_max(&loop_gap), strtmp, 10);  // fork #51: longest gap since the last report
   output_P((ACStatus)type_status, PSTR(TOPIC_LOOP_MAX_MS), strtmp);
   ultoa(cmd_unconfirmed, strtmp, 10);  // fork #60
@@ -423,7 +467,7 @@ static bool mqtt_subscribe_all() {
 
 int MQTTreconnect() {
   char strtmp[50];
-  static int reconnect_trials=0;
+  static MhiWifiReset wifi_reset = {0, 0};
   static bool mqtt_was_up = false;
   static MhiRetryPacer mqtt_retry = {0, false};
   static MhiSessionHold session_hold = {0, 0, 0, false};
@@ -437,10 +481,12 @@ int MQTTreconnect() {
     if (!mhi_retry_due(&mqtt_retry, millis(), kMqttRetryIntervalMs))
       return MQTT_NOT_CONNECTED;
     Serial.printf_P(PSTR("MQTTreconnect(): Attempting MQTT connection (MQTTclient.state=%i), WiFi.status()=%i ...\n"), MQTTclient.state(), WiFi.status());  // state(), see https://pubsubclient.knolleary.net/api#state
-    if(mhi_reconnect_trials_exceeded(&reconnect_trials)){                                                                                            // WiFi.status()=3=connected, see https://realglitch.com/2018/07/arduino-wifi-status-codes/
-      Serial.printf_P(PSTR("MQTTreconnect(): reconnect_trials=%i\n"), reconnect_trials);
+    if (mhi_wifi_reset_due(&wifi_reset)) {
+      Serial.println(F("MQTTreconnect(): MQTT keeps failing, resetting Wi-Fi"));
+      wifi_resets++;
       WiFi.disconnect(); // work around for https://github.com/esp8266/Arduino/issues/7432
-      reconnect_trials=0;
+      WiFiStatus = WIFI_CONNECT_TIMEOUT;  // chosen, so not a WIFI_LOST (fork #71); setupWiFi() scans and joins again
+      return MQTT_NOT_CONNECTED;
     }
 
     // Fork #51: this call blocks loop(), so the AC link is unserved for as long as the
@@ -449,7 +495,7 @@ int MQTTreconnect() {
     if (MQTTclient.connect(HOSTNAME, MQTT_USER, MQTT_PASSWORD, MQTT_PREFIX TOPIC_CONNECTED, 0, true, PAYLOAD_CONNECTED_FALSE)) {
       Serial.println(F(" connected"));
       Serial.printf_P(PSTR("MQTTclient.connected=%i\n"), MQTTclient.connected());
-      reconnect_trials=0;
+      mhi_wifi_reset_clear(&wifi_reset);
       // Up from here: a connection that breaks in the burst below, or in this same
       // pass after it, is a lost session too, counted on the next pass (fork #71).
       mqtt_was_up = true;

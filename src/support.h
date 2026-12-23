@@ -200,6 +200,24 @@ static_assert(RESCUE_AP_BACKOFF_MAX_MIN <= 70000, "RESCUE_AP_BACKOFF_MAX_MIN in 
 #ifndef HA_NAME_CONNECT_BURST
 #define HA_NAME_CONNECT_BURST "MQTT connect burst"   // the ConnectBurstMs topic (fork #51)
 #endif
+#ifndef HA_NAME_MIN_FREE_HEAP
+#define HA_NAME_MIN_FREE_HEAP "Lowest free heap"  // the MinFreeHeap topic (fork #71)
+#endif
+#ifndef HA_NAME_MAX_FREE_BLOCK
+#define HA_NAME_MAX_FREE_BLOCK "Largest free block"  // the MaxFreeBlock topic (fork #71)
+#endif
+#ifndef HA_NAME_TCP_OPEN
+#define HA_NAME_TCP_OPEN "TCP connections open"  // the TcpOpen topic (fork #71)
+#endif
+#ifndef HA_NAME_TCP_CLOSING
+#define HA_NAME_TCP_CLOSING "TCP connections closing"  // the TcpClosing topic (fork #71)
+#endif
+#ifndef HA_NAME_WIFI_JOINS
+#define HA_NAME_WIFI_JOINS "Wi-Fi joins"  // the WifiJoins topic (fork #71)
+#endif
+#ifndef HA_NAME_WIFI_RESETS
+#define HA_NAME_WIFI_RESETS "Wi-Fi resets"  // the WifiResets topic (fork #71)
+#endif
 #ifndef HA_NAME_OU_DISCHARGE_TEMP
 #define HA_NAME_OU_DISCHARGE_TEMP "Discharge temperature"  // OpData/TD, the outdoor device (fork #41)
 #endif
@@ -223,6 +241,10 @@ static_assert(RESCUE_AP_BACKOFF_MAX_MIN <= 70000, "RESCUE_AP_BACKOFF_MAX_MIN in 
 
 #ifndef HEAP_RESTART_BELOW
 #define HEAP_RESTART_BELOW 8192                     // restart when the free heap stays below this many bytes for 5 min while the AC is off (fork #71); 0 turns it off
+#endif
+
+#ifndef HEAP_RESTART_URGENT_BELOW
+#define HEAP_RESTART_URGENT_BELOW 4096              // restart, also while the AC is on, when the largest free block stays below this many bytes for 1 min (fork #71); 0 turns it off
 #endif
 
 #ifndef MQTT_SERVER
@@ -410,6 +432,7 @@ void publish_cmd_ok();                                        // last MQTT cmd w
 void publish_cmd_unknown();                                   // last MQTT cmd was unknown
 void publish_cmd_invalidparameter();                          // a paramter of the last MQTT was wrong
 void output_P(ACStatus status, PGM_P topic, PGM_P payload);   // publish via MQTT
+uint32_t heap_sample();                                       // every loop() pass: tracks the lowest free heap, returns the largest free block (measured once a second)
 void note_core_loop_begin();  // before each mhi_ac_ctrl_core.loop(): the longest start-to-start gap is LoopMaxMs (fork #51)
 void note_cmd_unconfirmed(uint32_t count);  // the core's CmdUnconfirmed counter, published with the telemetry (fork #60)
 void note_frame_result(int ret);  // count mhi_ac_ctrl_core.loop()'s return towards FrameErrors/FrameTimeouts (fork #21)

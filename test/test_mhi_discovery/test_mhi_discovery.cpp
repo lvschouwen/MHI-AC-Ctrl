@@ -32,7 +32,8 @@ static const MhiDiscoveryCtx kDefault = {
             "Group role", "Restart", "Run time", "Cleaning", "External Troom", "Crash info",
             "Remote", "Indoor fan speed", "Internal setpoint",
             "Expansion valve", "Coil temperature", "Version", "Discharge temperature", "Discharge superheat",
-            "Unconfirmed commands", "Longest AC link gap", "MQTT connect burst"},
+            "Unconfirmed commands", "Longest AC link gap", "MQTT connect burst",
+            "Lowest free heap", "Largest free block", "TCP connections open", "TCP connections closing", "Wi-Fi joins", "Wi-Fi resets"},
   .reset_reason_tpl = NULL,
   .t_mode = "Mode", .t_tsetpoint = "Tsetpoint", .t_fan = "Fan", .t_vanes = "Vanes", .t_troom = "Troom", .t_action = "Action",
   .t_connected = "connected", .t_silent = "Silent", .t_errorcode = "Errorcode", .t_wiring = "Wiring",
@@ -69,6 +70,8 @@ static const MhiDiscoveryCtx kDefault = {
   .t_op_td = "TD", .t_op_tdsh = "TDSH",
   .t_cmd_unconfirmed = "CmdUnconfirmed",
   .t_loop_max = "LoopMaxMs", .t_connect_burst = "ConnectBurstMs",
+  .t_min_free_heap = "MinFreeHeap", .t_max_free_block = "MaxFreeBlock", .t_tcp_open = "TcpOpen",
+  .t_tcp_closing = "TcpClosing", .t_wifi_joins = "WifiJoins", .t_wifi_resets = "WifiResets",
 };
 
 // Lucas's Uitkijk: custom names throughout, a template, an entity prefix, and a
@@ -92,7 +95,8 @@ static const MhiDiscoveryCtx kUitkijk = {
             "Group role", "Restart", "Run time", "Cleaning", "External Troom", "Crash info",
             "Remote", "Indoor fan speed", "Internal setpoint",
             "Expansion valve", "Coil temperature", "Version", "Discharge temperature", "Discharge superheat",
-            "Lost writes", "Longest stall", "Connect time"},
+            "Lost writes", "Longest stall", "Connect time",
+            "Lowest free heap", "Largest free block", "TCP connections open", "TCP connections closing", "Wi-Fi joins", "Wi-Fi resets"},
   .reset_reason_tpl = "{{ {'Power On': 'power applied', 'Software/System restart': 'software restart (update or reset)', 'Hardware Watchdog': 'hardware watchdog', 'Software Watchdog': 'software watchdog', 'Exception': 'crash', 'Deep-Sleep Wake': 'woke from deep sleep', 'External System': 'external reset'}.get(value, value) }}",
   .t_mode = "Mode", .t_tsetpoint = "Tsetpoint", .t_fan = "Fan", .t_vanes = "Vanes", .t_troom = "Troom", .t_action = "Action",
   .t_connected = "connected", .t_silent = "Silent", .t_errorcode = "Errorcode", .t_wiring = "Wiring",
@@ -129,6 +133,8 @@ static const MhiDiscoveryCtx kUitkijk = {
   .t_op_td = "TD", .t_op_tdsh = "TDSH",
   .t_cmd_unconfirmed = "CmdUnconfirmed",
   .t_loop_max = "LoopMaxMs", .t_connect_burst = "ConnectBurstMs",
+  .t_min_free_heap = "MinFreeHeap", .t_max_free_block = "MaxFreeBlock", .t_tcp_open = "TcpOpen",
+  .t_tcp_closing = "TcpClosing", .t_wifi_joins = "WifiJoins", .t_wifi_resets = "WifiResets",
 };
 
 // Slaapkamer: has_lr and the outdoor device both on (batch C spec §3), as the
@@ -162,7 +168,8 @@ static const char* const kFixtureName[MHI_DISCOVERY_ROWS] = {
   "ou_outdoor", "ou_ct", "ou_kwh", "ou_comp", "ou_defrost", "ou_comp_run", "ou_protection",
   "group_role", "restart", "run_time", "cleaning", "external_troom", "crash_info",
   "remote", "iu_fan_speed", "internal_setpoint",
-  "expansion_valve", "coil_temp", "version", "ou_discharge_temp", "ou_superheat", "cmd_unconfirmed", "loop_max_ms", "connect_burst_ms"};
+  "expansion_valve", "coil_temp", "version", "ou_discharge_temp", "ou_superheat", "cmd_unconfirmed", "loop_max_ms", "connect_burst_ms",
+  "min_free_heap", "max_free_block", "tcp_open", "tcp_closing", "wifi_joins", "wifi_resets"};
 
 // Balanced braces and brackets outside strings, every string closed, no
 // printf conversion left over and no NULL argument printed.
@@ -807,6 +814,24 @@ static void test_the_fork_51_timing_rows(void) {
   TEST_ASSERT_TRUE(mhi_discovery_row_enabled(MHI_DISCOVERY_CONNECT_BURST, &kUitkijk));
 }
 
+// Fork #71: what a Wi-Fi outage does to the heap; unit rows, all diagnostic.
+static void test_the_fork_71_heap_rows(void) {
+  char out[MHI_DISCOVERY_BUF];
+  for (int r = MHI_DISCOVERY_MIN_FREE_HEAP; r <= MHI_DISCOVERY_WIFI_RESETS; r++) {
+    TEST_ASSERT_FALSE(mhi_discovery_is_outdoor_row((MhiDiscoveryRow)r));
+    TEST_ASSERT_TRUE(mhi_discovery_row_enabled((MhiDiscoveryRow)r, &kUitkijk));
+    TEST_ASSERT_TRUE(mhi_discovery_build((MhiDiscoveryRow)r, &kSlaapkamer, out, sizeof(out)) > 0);
+    TEST_ASSERT_NOT_NULL(strstr(out, "\"ent_cat\":\"diagnostic\","));
+  }
+  mhi_discovery_build(MHI_DISCOVERY_MAX_FREE_BLOCK, &kSlaapkamer, out, sizeof(out));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"stat_t\":\"~/MaxFreeBlock\",\"dev_cla\":\"data_size\",\"unit_of_meas\":\"B\","));
+  mhi_discovery_build(MHI_DISCOVERY_TCP_CLOSING, &kSlaapkamer, out, sizeof(out));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"stat_t\":\"~/TcpClosing\",\"stat_cla\":\"measurement\","));
+  mhi_discovery_build(MHI_DISCOVERY_WIFI_JOINS, &kSlaapkamer, out, sizeof(out));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"uniq_id\":\"ac_slaapkamer_wifi_joins\","));
+  TEST_ASSERT_NOT_NULL(strstr(out, "\"stat_t\":\"~/WifiJoins\",\"stat_cla\":\"total_increasing\","));
+}
+
 // Fork #41: the unit's valve, coil and version, and the outdoor unit's
 // discharge temperature and superheat.
 static void test_the_fork_41_diagnostic_rows(void) {
@@ -840,15 +865,15 @@ static void test_the_fork_41_diagnostic_rows(void) {
   TEST_ASSERT_TRUE(mhi_discovery_row_enabled(MHI_DISCOVERY_OU_SUPERHEAT, &kSlaapkamer));
 }
 
-static void test_a_unit_has_30_entities_with_the_33_byte_frame(void) {
+static void test_a_unit_has_36_entities_with_the_33_byte_frame(void) {
   int with_lr = 0, without_lr = 0;
   for (int r = 0; r < MHI_DISCOVERY_ROWS; r++) {
     if (mhi_discovery_is_outdoor_row((MhiDiscoveryRow)r)) continue;
     if (mhi_discovery_row_enabled((MhiDiscoveryRow)r, &kUitkijk)) with_lr++;
     if (mhi_discovery_row_enabled((MhiDiscoveryRow)r, &kDefault)) without_lr++;
   }
-  TEST_ASSERT_EQUAL_INT(30, with_lr);
-  TEST_ASSERT_EQUAL_INT(28, without_lr);
+  TEST_ASSERT_EQUAL_INT(36, with_lr);
+  TEST_ASSERT_EQUAL_INT(34, without_lr);
 }
 
 // --- the committed reference payloads ---------------------------------------
@@ -931,7 +956,8 @@ int main(void) {
   RUN_TEST(test_the_fork_41_diagnostic_rows);
   RUN_TEST(test_the_cmd_unconfirmed_row);
   RUN_TEST(test_the_fork_51_timing_rows);
-  RUN_TEST(test_a_unit_has_30_entities_with_the_33_byte_frame);
+  RUN_TEST(test_the_fork_71_heap_rows);
+  RUN_TEST(test_a_unit_has_36_entities_with_the_33_byte_frame);
   RUN_TEST(test_reference_fixtures_are_written);
   RUN_TEST(test_second_fixture_set_is_written);
   return UNITY_END();

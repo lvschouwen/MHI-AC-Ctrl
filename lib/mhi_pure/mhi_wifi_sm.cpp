@@ -19,6 +19,17 @@ MhiWifiStep mhi_wifi_decide(int status, bool link_up, int scan_state, uint32_t s
   return MHI_WIFI_STEP_NONE;
 }
 
-bool mhi_reconnect_trials_exceeded(int* trials) {
-  return (*trials)++ > 9;
+bool mhi_wifi_reset_due(MhiWifiReset* r) {
+  if (r->failed < (uint16_t)(MHI_WIFI_RESET_ATTEMPTS << r->doublings)) {
+    r->failed++;
+    return false;
+  }
+  r->failed = 0;
+  if (r->doublings < MHI_WIFI_RESET_MAX_DOUBLINGS) r->doublings++;
+  return true;
+}
+
+void mhi_wifi_reset_clear(MhiWifiReset* r) {
+  r->failed = 0;
+  r->doublings = 0;
 }

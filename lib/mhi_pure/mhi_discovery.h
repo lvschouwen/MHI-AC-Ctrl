@@ -61,6 +61,12 @@ enum MhiDiscoveryRow : uint8_t {
   MHI_DISCOVERY_CMD_UNCONFIRMED,    // sensor <id_prefix>_cmd_unconfirmed, the CmdUnconfirmed topic (fork #60): a unit row
   MHI_DISCOVERY_LOOP_MAX,           // sensor <id_prefix>_loop_max_ms, the LoopMaxMs topic (fork #51): a unit row
   MHI_DISCOVERY_CONNECT_BURST,      // sensor <id_prefix>_connect_burst_ms, the ConnectBurstMs topic (fork #51): a unit row
+  MHI_DISCOVERY_MIN_FREE_HEAP,      // sensor <id_prefix>_min_free_heap, the MinFreeHeap topic (fork #71): a unit row
+  MHI_DISCOVERY_MAX_FREE_BLOCK,     // sensor <id_prefix>_max_free_block, the MaxFreeBlock topic (fork #71): a unit row
+  MHI_DISCOVERY_TCP_OPEN,           // sensor <id_prefix>_tcp_open, the TcpOpen topic (fork #71): a unit row
+  MHI_DISCOVERY_TCP_CLOSING,        // sensor <id_prefix>_tcp_closing, the TcpClosing topic (fork #71): a unit row
+  MHI_DISCOVERY_WIFI_JOINS,         // sensor <id_prefix>_wifi_joins, the WifiJoins topic (fork #71): a unit row
+  MHI_DISCOVERY_WIFI_RESETS,        // sensor <id_prefix>_wifi_resets, the WifiResets topic (fork #71): a unit row
   MHI_DISCOVERY_ROWS
 };
 
@@ -157,6 +163,8 @@ struct MhiDiscoveryCtx {
   const char* t_op_td, *t_op_tdsh;    // TOPIC_TD, TOPIC_TDSH, relative to op_prefix (the group's)
   const char* t_cmd_unconfirmed;      // TOPIC_CMD_UNCONFIRMED, relative to base (fork #60)
   const char* t_loop_max, *t_connect_burst;  // TOPIC_LOOP_MAX_MS, TOPIC_CONNECT_BURST_MS, relative to base (fork #51)
+  // Fork #71, where the heap goes: TOPIC_MIN_FREE_HEAP .. TOPIC_WIFI_RESETS, relative to base.
+  const char* t_min_free_heap, *t_max_free_block, *t_tcp_open, *t_tcp_closing, *t_wifi_joins, *t_wifi_resets;
 };
 
 // Home Assistant's climate accepts only its own mode names: off, auto, dry,

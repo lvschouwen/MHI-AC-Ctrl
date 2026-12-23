@@ -71,3 +71,14 @@ void mhi_session_ended(MhiSessionHold* h, uint32_t now_ms);
 
 // Whether a connect must still wait. Latches off once the wait is over.
 bool mhi_session_holding(MhiSessionHold* h, uint32_t now_ms, uint32_t hold_ms, uint32_t max_ms);
+
+// Whether a session has lasted long enough to load the link with the discovery
+// rows (fork #71): sent at once after every connect, they were most of what a
+// bad link had to carry, and ended the session again.
+struct MhiSettle {
+  uint32_t since_ms;
+  bool settled;  // latched, so the millis() wrap is harmless
+};
+
+void mhi_settle_start(MhiSettle* s, uint32_t now_ms);
+bool mhi_settled(MhiSettle* s, uint32_t now_ms, uint32_t wait_ms);

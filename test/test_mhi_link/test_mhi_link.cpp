@@ -200,6 +200,18 @@ static void test_a_hold_that_is_over_stays_over(void) {
   TEST_ASSERT_FALSE(mhi_session_holding(&h, now - 4000, kHold, kMax));
 }
 
+// --- discovery waits for a settled session (issue #71) ----------------------
+
+static void test_a_session_settles_after_the_wait_and_stays_settled(void) {
+  MhiSettle s = {0, false};
+  mhi_settle_start(&s, 0xFFFFF000u);  // across the millis() wrap
+  TEST_ASSERT_FALSE(mhi_settled(&s, 0xFFFFF000u + 29999, 30000));
+  TEST_ASSERT_TRUE(mhi_settled(&s, 0xFFFFF000u + 30000, 30000));
+  TEST_ASSERT_TRUE(mhi_settled(&s, 0xFFFFF000u, 30000));  // a full wrap later
+  mhi_settle_start(&s, 5000);  // the next session
+  TEST_ASSERT_FALSE(mhi_settled(&s, 5001, 30000));
+}
+
 int main(void) {
   UNITY_BEGIN();
   RUN_TEST(test_a_link_that_was_never_up_has_not_dropped);
@@ -225,5 +237,6 @@ int main(void) {
   RUN_TEST(test_a_stable_session_starts_the_hold_over);
   RUN_TEST(test_the_session_hold_survives_the_millis_wrap);
   RUN_TEST(test_a_hold_that_is_over_stays_over);
+  RUN_TEST(test_a_session_settles_after_the_wait_and_stays_settled);
   return UNITY_END();
 }
